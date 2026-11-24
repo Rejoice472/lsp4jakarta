@@ -4,7 +4,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 import org.eclipse.jdt.core.IClasspathEntry;
 import org.eclipse.jdt.core.IJavaProject;
@@ -13,11 +12,11 @@ public class JakartaVersionManager {
 
     private static volatile JakartaVersionManager instance;
 
-    // Map to store project versions (key: project name, value: list of Jakarta versions)
-    private final Map<String, List<JakartaVersion>> projectVersionMap;
+    // HashMap to store project versions (key: project name, value: list of Jakarta versions)
+    private Map<String, List<JakartaVersion>> projectVersionMap;
 
     private JakartaVersionManager() {
-        projectVersionMap = new ConcurrentHashMap<>();
+        projectVersionMap = new HashMap<>();
     }
 
     // Public method to get the singleton instance (thread-safe)
@@ -37,13 +36,8 @@ public class JakartaVersionManager {
     }
 
     public List<JakartaVersion> getVersion(String projectName, IJavaProject javaProject, IClasspathEntry[] entries) {
-        if (projectName != null && projectVersionMap.containsKey(projectName)) {
-            return projectVersionMap.get(projectName);
-        }
         List<JakartaVersion> detectedVersions = JakartaVersionFinder.analyzeClasspath(entries, javaProject);
-        if (projectName != null) {
-            this.setVersions(projectName, detectedVersions);
-        }
+        this.setVersions(projectName, detectedVersions);
         return detectedVersions;
     }
 
