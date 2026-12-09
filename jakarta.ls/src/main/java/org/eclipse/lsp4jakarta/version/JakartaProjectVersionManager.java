@@ -29,25 +29,32 @@ import java.util.function.Function;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
+import org.eclipse.lsp4jakarta.commons.JakartaVersionNotificationParams;
+
 /**
  * Manages the Jakarta EE version of each project.
  * <p>
  * It keeps the selected versions in memory, persists them through
- * {@link JakartaVersionFileStore} and asks the client to choose a version when
- * the project supports several. All operations on a project are serialized with
- * a per-project lock.
+ * {@link JakartaVersionFileStore} and, on reset, asks the client to choose a
+ * version when the project supports several. All operations on a project are
+ * serialized with a per-project lock.
  * </p>
  * <p>
  * A project's version is resolved in this order: memory cache, version file,
- * single detected version, default version (when the client cannot select a
- * version), user selection. If the user cancels the first selection of a
- * project, the default version is applied; if the project had a version before
- * (selection after a reset), that version is kept.
+ * detection. When the version is resolved by {@link #resolve(String, String)}
+ * the user is never prompted: the single detected version, or the default
+ * version when several are detected, is applied and the client is notified of
+ * the latter. Only {@link #reset(String)} prompts the user, when several
+ * versions are detected and the client can select a version. If the user
+ * cancels that selection, the default version is applied.
  * </p>
  */
 public class JakartaProjectVersionManager {
 
     private static final Logger LOGGER = Logger.getLogger(JakartaProjectVersionManager.class.getName());
+
+    private static final String MULTIPLE_VERSIONS_MESSAGE = "Multiple Jakarta EE versions were detected. The default version has been applied. Use the reset Jakarta version action to select a different version.";
+    private static final String SINGLE_VERSION_MESSAGE = "Only one Jakarta EE version was detected. It has been applied.";
 
     private static final String DEFAULT_VERSION_PROPERTY_KEY = "jakarta.default.version";
     private static final String LOWEST = "lowest";
@@ -61,6 +68,7 @@ public class JakartaProjectVersionManager {
 
     private final Function<Map<String, Object>, CompletableFuture<String>> versionSelector;
     private final BooleanSupplier versionSelectorSupported;
+    private final Consumer<JakartaVersionNotificationParams> versionNotifier;
     private final Consumer<String> onVersionResolved;
     private final BiFunction<String, String, CompletableFuture<List<JakartaVersion>>> versionDetector;
 
@@ -69,6 +77,7 @@ public class JakartaProjectVersionManager {
      *
      * @param versionSelector sends the version selection request to the client and returns the chosen version
      * @param versionSelectorSupported tells whether the client is able to let the user select a version
+     * @param versionNotifier sends a notification to the client when a version was applied without asking the user
      * @param onVersionResolved called with the project URI each time a version is set asynchronously
      * @param versionDetector analyzes the classpath of the project and returns the detected Jakarta versions.
      *            It receives the project URI and the URI of a Java file of the project, which is null
@@ -76,10 +85,12 @@ public class JakartaProjectVersionManager {
      */
     public JakartaProjectVersionManager(Function<Map<String, Object>, CompletableFuture<String>> versionSelector,
                                         BooleanSupplier versionSelectorSupported,
+                                        Consumer<JakartaVersionNotificationParams> versionNotifier,
                                         Consumer<String> onVersionResolved,
                                         BiFunction<String, String, CompletableFuture<List<JakartaVersion>>> versionDetector) {
         this.versionSelector = versionSelector;
         this.versionSelectorSupported = versionSelectorSupported;
+        this.versionNotifier = versionNotifier;
         this.onVersionResolved = onVersionResolved;
         this.versionDetector = versionDetector;
     }
@@ -132,11 +143,16 @@ public class JakartaProjectVersionManager {
     }
 
     /**
-     * Detects the Jakarta versions of a project and sets or requests its version.
-     * Call it when {@link #isVersionAvailable(String) isVersionAvailable(projectUri)} is false. It returns
-     * immediately; the {@code onVersionResolved} callback is invoked once the
-     * version is known. If a selection prompt is already open, no new prompt is
-     * sent: the answer of the open one revalidates the project.
+     * Detects the Jakarta versions of a project and sets its version without asking
+     * the user. Call it when {@link #isVersionAvailable(String) isVersionAvailable(projectUri)} is false.
+     * It returns immediately; the {@code onVersionResolved} callback is invoked once the
+     * version is known.
+     * <p>
+     * A single detected version is applied. When several versions are detected, the default
+     * version is applied and the client is notified of it and of the detected versions.
+     * If a selection prompt (opened by a reset) is pending, nothing is applied: the answer
+     * to that prompt revalidates the project.
+     * </p>
      *
      * @param projectUri the project URI
      * @param fileUri the URI of a Java file of the project
@@ -145,7 +161,16 @@ public class JakartaProjectVersionManager {
         versionDetector.apply(projectUri, fileUri).thenAcceptAsync(detectedVersions -> {
             synchronized (lockFor(projectUri)) {
                 if (!activeVersionRequests.containsKey(projectUri)) {
-                    applyDetectedVersions(projectUri, detectedVersions, "initial selection");
+                    List<String> versions = labelsOf(detectedVersions);
+                    if (versions.size() == 1) {
+                        store(projectUri, new VersionData(versions.get(0), SelectionMode.SINGLE_VERSION, versions));
+                    } else {
+                        applyDefaultVersion(projectUri, detectedVersions, versions);
+                        if (versions.size() > 1) {
+                            notifyClient(projectUri, versions, MULTIPLE_VERSIONS_MESSAGE);
+                        }
+                    }
+                    onVersionResolved.accept(projectUri);
                 }
             }
         });
@@ -153,7 +178,9 @@ public class JakartaProjectVersionManager {
 
     /**
      * Resets the version of a project: forgets the current version, then detects
-     * the Jakarta versions again and sets or requests the new version. It returns
+     * the Jakarta versions again. A single detected version is applied and the client
+     * is notified. When several versions are detected, the user is asked to select one
+     * (if the client supports it, otherwise the default version is applied). It returns
      * immediately; the {@code onVersionResolved} callback is invoked once the new
      * version is known.
      * <p>
@@ -178,7 +205,7 @@ public class JakartaProjectVersionManager {
                 return;
             }
             synchronized (lockFor(projectUri)) {
-                applyDetectedVersions(projectUri, detectedVersions, "reset");
+                applyDetectedVersionsOnReset(projectUri, detectedVersions);
             }
         });
     }
@@ -230,27 +257,57 @@ public class JakartaProjectVersionManager {
     }
 
     /**
-     * Picks a version from the detected ones: the only one if there is a single
-     * version, the default if the client cannot select, otherwise it asks the user.
+     * Picks a version from the detected ones after a reset: the only one if there is a single
+     * version (the client is notified), the default if the client cannot select a version
+     * (the client is notified), otherwise it asks the user.
      * Must be called while holding the project lock.
      *
      * @param projectUri the project URI
      * @param detectedVersions the versions detected on the project's classpath
-     * @param context description of the caller, used in log messages
      */
-    private void applyDetectedVersions(String projectUri, List<JakartaVersion> detectedVersions, String context) {
-        List<String> versions = detectedVersions.stream().map(JakartaVersion::getLabel).collect(Collectors.toList());
+    private void applyDetectedVersionsOnReset(String projectUri, List<JakartaVersion> detectedVersions) {
+        List<String> versions = labelsOf(detectedVersions);
 
         if (versions.size() == 1) {
             store(projectUri, new VersionData(versions.get(0), SelectionMode.SINGLE_VERSION, versions));
+            notifyClient(projectUri, versions, SINGLE_VERSION_MESSAGE);
         } else if (!versionSelectorSupported.getAsBoolean()) {
             LOGGER.info("Client does not support version selection. Using the " + DEFAULT_VERSION_STRATEGY + " detected Jakarta EE version for project: " + projectUri);
-            store(projectUri, new VersionData(selectDefaultVersion(detectedVersions, DEFAULT_VERSION_STRATEGY), SelectionMode.DEFAULT, versions));
+            applyDefaultVersion(projectUri, detectedVersions, versions);
+            notifyClient(projectUri, versions, MULTIPLE_VERSIONS_MESSAGE);
         } else {
-            promptForVersionSelection(projectUri, context, detectedVersions, versions);
+            promptForVersionSelection(projectUri, "reset", detectedVersions, versions);
             return;
         }
         onVersionResolved.accept(projectUri);
+    }
+
+    /**
+     * Stores the default version among the detected ones. Must be called while holding the project lock.
+     */
+    private void applyDefaultVersion(String projectUri, List<JakartaVersion> detectedVersions, List<String> versions) {
+        store(projectUri, new VersionData(selectDefaultVersion(detectedVersions, DEFAULT_VERSION_STRATEGY), SelectionMode.DEFAULT, versions));
+    }
+
+    private static List<String> labelsOf(List<JakartaVersion> detectedVersions) {
+        return detectedVersions.stream().map(JakartaVersion::getLabel).collect(Collectors.toList());
+    }
+
+    /**
+     * Notifies the client of the version applied to a project. Must be called after the
+     * version was stored.
+     *
+     * @param projectUri the project URI
+     * @param versions the detected version labels
+     * @param message the message for the user
+     */
+    private void notifyClient(String projectUri, List<String> versions, String message) {
+        JakartaVersionNotificationParams params = new JakartaVersionNotificationParams(projectUri, projectVersions.get(projectUri).getVersion(), versions, message);
+        try {
+            versionNotifier.accept(params);
+        } catch (RuntimeException e) {
+            LOGGER.warning("Could not notify the client of the Jakarta EE version of project " + projectUri + ": " + e.getMessage());
+        }
     }
 
     /**
@@ -266,6 +323,7 @@ public class JakartaProjectVersionManager {
      * @param versions the version labels the user can choose from
      */
     private void promptForVersionSelection(String projectUri, String context, List<JakartaVersion> detectedVersions, List<String> versions) {
+        // Only called from the reset flow
         Object projectLock = lockFor(projectUri);
 
         Map<String, Object> params = new HashMap<>();

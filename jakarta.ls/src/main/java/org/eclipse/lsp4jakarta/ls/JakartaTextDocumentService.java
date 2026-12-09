@@ -49,6 +49,7 @@ import org.eclipse.lsp4jakarta.commons.JakartaJavaCompletionResult;
 import org.eclipse.lsp4jakarta.commons.JakartaJavaDiagnosticsParams;
 import org.eclipse.lsp4jakarta.commons.JakartaJavaDiagnosticsSettings;
 import org.eclipse.lsp4jakarta.commons.JakartaJavaProjectLabelsParams;
+import org.eclipse.lsp4jakarta.commons.JakartaVersionNotificationParams;
 import org.eclipse.lsp4jakarta.commons.JavaCursorContextResult;
 import org.eclipse.lsp4jakarta.ls.commons.BadLocationException;
 import org.eclipse.lsp4jakarta.ls.commons.TextDocument;
@@ -84,7 +85,7 @@ public class JakartaTextDocumentService implements TextDocumentService {
         this.jakartaLanguageServer = jls;
         this.sharedSettings = sharedSettings;
         this.documents = jakartaTextDocuments;
-        this.versionManager = new JakartaProjectVersionManager(this::requestVersionSelection, this::isVersionSelectorSupported, this::revalidateProject, this::detectJakartaVersions);
+        this.versionManager = new JakartaProjectVersionManager(this::requestVersionSelection, this::isVersionSelectorSupported, this::notifyVersionApplied, this::revalidateProject, this::detectJakartaVersions);
         this.validatorDelayer = new ValidatorDelayer<>((javaTextDocument) -> {
             triggerValidationFor(javaTextDocument);
         });
@@ -92,6 +93,10 @@ public class JakartaTextDocumentService implements TextDocumentService {
 
     private CompletableFuture<String> requestVersionSelection(Map<String, Object> params) {
         return jakartaLanguageServer.getLanguageClient().selectJakartaVersion(params);
+    }
+
+    private void notifyVersionApplied(JakartaVersionNotificationParams params) {
+        jakartaLanguageServer.getLanguageClient().notifyJakartaVersion(params);
     }
 
     private boolean isVersionSelectorSupported() {

@@ -25,6 +25,8 @@ import org.eclipse.jface.window.Window;
 import org.eclipse.lsp4e.LanguageClientImpl;
 import org.eclipse.lsp4j.CodeAction;
 import org.eclipse.lsp4j.CompletionList;
+import org.eclipse.lsp4j.MessageParams;
+import org.eclipse.lsp4j.MessageType;
 import org.eclipse.lsp4j.PublishDiagnosticsParams;
 import org.eclipse.lsp4j.jsonrpc.CancelChecker;
 import org.eclipse.lsp4j.jsonrpc.CompletableFutures;
@@ -35,6 +37,7 @@ import org.eclipse.lsp4jakarta.commons.JakartaJavaDiagnosticsParams;
 import org.eclipse.lsp4jakarta.commons.JakartaJavaFileInfo;
 import org.eclipse.lsp4jakarta.commons.JakartaJavaFileInfoParams;
 import org.eclipse.lsp4jakarta.commons.JakartaJavaProjectLabelsParams;
+import org.eclipse.lsp4jakarta.commons.JakartaVersionNotificationParams;
 import org.eclipse.lsp4jakarta.commons.JavaCursorContextResult;
 import org.eclipse.lsp4jakarta.commons.ProjectLabelInfoEntry;
 import org.eclipse.lsp4jakarta.commons.codeaction.CodeActionResolveData;
@@ -167,6 +170,16 @@ public class JakartaLanguageClient extends LanguageClientImpl implements Jakarta
                 return null;
             }
         });
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public void notifyJakartaVersion(JakartaVersionNotificationParams params) {
+        if (params.getMessage() != null) {
+            showMessage(new MessageParams(MessageType.Info, params.getMessage() + " (Applied version: " + params.getVersion() + ")"));
+        }
     }
 
     @Override
