@@ -1,7 +1,7 @@
 {
     "Jakarta Transactions - UserTransaction object via injection": {
         "prefix": "tx_user_inject",
-        "version": ["9", "10"],
+        "version": ["9"],
         "body": [
             "@Resource",
             "UserTransaction ${1:transactionName};",
@@ -57,7 +57,7 @@
     },
     "Jakarta Transactions - @Transactional": {
         "prefix": "@Transactional",
-        "version": ["9", "10", "11"],
+        "version": ["9"],
         "body": [
             "@Transactional(",
             "\trollbackOn={SQLException.class, IOException.class},",
