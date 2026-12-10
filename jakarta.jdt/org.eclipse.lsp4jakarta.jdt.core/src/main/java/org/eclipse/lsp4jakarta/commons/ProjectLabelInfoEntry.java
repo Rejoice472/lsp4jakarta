@@ -79,4 +79,8 @@ public class ProjectLabelInfoEntry {
         return labels != null && labels.contains(label);
     }
 
+    public List<JakartaVersion> getJakartaVersions() {
+        return jakartaVersions == null ? Collections.emptyList() : jakartaVersions;
+    }
+
 }
