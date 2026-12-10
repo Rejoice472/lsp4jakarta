@@ -243,9 +243,6 @@ public enum JakartaDiagnostic {
     WEBSERVLET_ANNOTATION_MISSING_ATTRIBUTES("WebServletAnnotationMissingAttributes", JakartaVersion.EE_9),
     WEBSERVLET_ANNOTATION_ATTRIBUTE_CONFLICT("WebServletAnnotationAttributeConflict", JakartaVersion.EE_9),
 
-    // --- VersionDiagnosticsParticipant ---
-    MULTIPLE_JAKARTA_EE_VERSIONS("MultipleJakartaEEVersions", JakartaVersion.EE_9),
-
     // --- WebSocketDiagnosticsParticipant ---
     DUPLICATE_LIFE_CYCLE_ANNOTATION("DuplicateLifeCycleAnnotation", JakartaVersion.EE_9),
     INVALID_ON_OPEN_PARAMS("InvalidOnOpenParams", JakartaVersion.EE_9),

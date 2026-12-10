@@ -120,9 +120,7 @@ public enum JakartaCodeActionId implements ICodeActionId {
     EJBMessageDrivenImplementation,
     // Security
     SecurityInsertApplicationScopedAnnotation,
-    SecurityReplaceWithApplicationScopedAnnotation,
-    // Jakarta EE version
-    ResetJakartaVersion;
+    SecurityReplaceWithApplicationScopedAnnotation;
 
     @Override
     public String getId() {
