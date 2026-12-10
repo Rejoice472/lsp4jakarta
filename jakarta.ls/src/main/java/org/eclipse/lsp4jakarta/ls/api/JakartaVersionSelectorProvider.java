@@ -28,10 +28,15 @@ public interface JakartaVersionSelectorProvider {
     /**
      * Request the client to show a Jakarta EE version selection dropdown.
      * Returns the selected version string (e.g., "9.1", "10.0") or null if cancelled.
+     * <p>
+     * The default implementation returns null (no selection), so clients without a
+     * version selection UI do not have to implement it.
      *
      * @param params Map containing "projectUri" (String) and "versions" (List<String>)
      * @return CompletableFuture with the selected version string or null
      */
     @JsonRequest("jakarta/selectVersion")
-    CompletableFuture<String> selectJakartaVersion(Map<String, Object> params);
+    default CompletableFuture<String> selectJakartaVersion(Map<String, Object> params) {
+        return CompletableFuture.completedFuture(null);
+    }
 }

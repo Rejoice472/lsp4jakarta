@@ -25,9 +25,12 @@ public interface JakartaVersionNotificationProvider {
     /**
      * Notifies the client that a Jakarta EE version was applied to a project without
      * asking the user.
+     * <p>
+     * The default implementation does nothing, so clients without a version UI do not
+     * have to implement it.
      *
      * @param params the project, the applied version, the detected versions and the message to show
      */
     @JsonNotification("jakarta/versionNotification")
-    void notifyJakartaVersion(JakartaVersionNotificationParams params);
+    default void notifyJakartaVersion(JakartaVersionNotificationParams params) {}
 }
