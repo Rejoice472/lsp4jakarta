@@ -18,6 +18,7 @@ import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Optional;
 
 import org.eclipse.lsp4jakarta.commons.JavaCursorContextKind;
@@ -298,7 +299,7 @@ public class JakartaSnippetRegistryTest {
     }
 
     /**
-     * Jakarta Faces snippet test - faces_behavior, faces_flowscoped
+     * Jakarta Faces snippet test - faces_behavior, faces_flowscoped, faces_views
      */
     @Test
     public void FacesSnippetsTest() {
@@ -308,9 +309,14 @@ public class JakartaSnippetRegistryTest {
         Optional<Snippet> facesFlowScopedSnippet = findByPrefix("faces_flowscoped", registry);
         assertTrue("faces_flowscoped Java snippet is not present in SnippetRegistry", facesFlowScopedSnippet.isPresent());
 
+        Optional<Snippet> facesViewsSnippet = findByPrefix("faces_view", registry);
+        assertTrue("faces_view Java snippet is not present in SnippetRegistry", facesViewsSnippet.isPresent());
+
         snippetsContextTest(facesBehaviorSnippet, "jakarta.faces.component.behavior.ClientBehaviorBase",
                             JavaCursorContextKind.IN_EMPTY_FILE);
         snippetsContextTest(facesFlowScopedSnippet, "jakarta.faces.flow.FlowScoped",
+                            JavaCursorContextKind.IN_EMPTY_FILE);
+        snippetsContextTest(facesViewsSnippet, "jakarta.faces.view.facelets.Facelet",
                             JavaCursorContextKind.IN_EMPTY_FILE);
     }
 
@@ -328,11 +334,11 @@ public class JakartaSnippetRegistryTest {
         assertTrue(snippet.get().getPrefixes() + " snippet context is not a Java context",
                    context instanceof SnippetContextForJava);
 
-        ProjectLabelInfoEntry projectInfo = new ProjectLabelInfoEntry("", null, new ArrayList<>());
+        ProjectLabelInfoEntry projectInfo = new ProjectLabelInfoEntry("", null, new ArrayList<>(), Collections.emptyList());
         boolean match = ((SnippetContextForJava) context).isMatch(context(projectInfo, javaCursorContextKind));
         assertFalse("Project should not have " + contextType + " type", match);
 
-        ProjectLabelInfoEntry projectInfo1 = new ProjectLabelInfoEntry("", null, Arrays.asList(contextType));
+        ProjectLabelInfoEntry projectInfo1 = new ProjectLabelInfoEntry("", null, Arrays.asList(contextType), Collections.emptyList());
         boolean match1 = ((SnippetContextForJava) context).isMatch(context(projectInfo1, javaCursorContextKind,
                                                                            snippet.get().getPrefixes().isEmpty() ? "" : snippet.get().getPrefixes().get(0)));
         if (javaCursorContextKind.getValue() == 10) {
